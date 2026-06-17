@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>DefectLens | Advanced Inspection</title>
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;600;700&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        :root {
+            --bg: #0f111a;
+            --card-bg: #1a1d29;
+            --uitm-blue: #002347;
+            --uitm-gold: #FFCC00;
+            --text: #e0e6ed;
+            --border: #2d3748;
+            --danger: #ef4444;
+            --success: #10b981;
+            --accent: #3b82f6;
+        }
+        body { font-family: 'Poppins', sans-serif; background: var(--bg); color: var(--text); margin: 0; }
+        nav { background: var(--uitm-blue); padding: 15px 50px; display: flex; justify-content: space-between; border-bottom: 2px solid var(--uitm-gold); align-items: center;}
+        .hero { text-align: center; padding: 30px; background: #161925; border-bottom: 1px solid var(--border); }
+        .hero h1 { margin: 0; font-size: 2.2rem; }
+        .brand-accent { color: var(--uitm-gold); }
+
+        .dashboard-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 20px; padding: 25px; max-width: 1400px; margin: 0 auto; }
+        .card { background: var(--card-bg); border-radius: 12px; padding: 20px; border: 1px solid var(--border); box-shadow: 0 10px 15px rgba(0,0,0,0.3); }
+        h3 { color: #fff; border-bottom: 1px solid var(--border); padding-bottom: 10px; margin-top: 0; font-size: 1.1rem; }
+
+        .video-container { border-radius: 8px; overflow: hidden; border: 2px solid var(--border); background: #000; position: relative;}
+        .video-feed { width: 100%; display: block; }
+
+        /* Controls Styling */
+        .control-group { margin: 15px 0; }
+        input[type="range"] { width: 100%; cursor: pointer; accent-color: var(--uitm-gold); }
+        .control-label { display: flex; justify-content: space-between; font-size: 0.85rem; color: var(--uitm-gold); font-weight: bold; margin-bottom: 5px;}
+
+        select, input[type="text"] {
+            width: 100%;
+            padding: 10px;
+            background: #232736;
+            color: white;
+            border-radius: 6px;
+            border: 1px solid var(--border);
+            margin-top: 5px;
+            box-sizing: border-box;
+        }
+
+        .btn { background: var(--accent); color: white; border: none; padding: 10px; border-radius: 6px; cursor: pointer; width: 100%; font-weight: 600; margin-top: 10px; transition: 0.2s; }
+        .btn:hover { filter: brightness(1.1); }
+        .btn-capture { background: var(--uitm-gold); color: #000; }
+        .btn-capture:hover { background: #e6b800; }
+
+        table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+        th { text-align: left; padding: 10px; background: #232736; color: var(--uitm-gold); font-size: 0.8rem; }
+        td { padding: 10px; border-bottom: 1px solid var(--border); font-size: 0.85rem; }
+        .Damaged { color: var(--danger); font-weight: bold; }
+        .Undamaged { color: var(--success); font-weight: bold; }
+    </style>
+</head>
+<body>
+
+    <nav>
+        <div style="font-weight: 700;">DefectLens AI</div>
+        <div style="font-size: 0.8rem; color: var(--uitm-gold);">UiTM Tapah | CSC649</div>
+    </nav>
+
+    <div class="hero">
+        <h1>Defect<span class="brand-accent">Lens</span></h1>
+        <p style="color: #94a3b8; font-size: 0.9rem;">Automated Parcel Quality Control Dashboard</p>
+    </div>
+
+    <div class="dashboard-grid">
+        <div class="card">
+            <h3>Camera Source</h3>
+            <div class="control-group">
+                <label class="control-label">Select Device</label>
+                <select id="camSelect" onchange="handleCameraChange(this.value)">
+                    <option value="0">Default Webcam (0)</option>
+                    <option value="1">Secondary Webcam (1)</option>
+                    <option value="mobile">IP Camera / Mobile Device</option>
+                </select>
+            </div>
+            <div id="mobileInputArea" style="display: none;" class="control-group">
+                <label class="control-label">IP Camera URL</label>
+                <input type="text" id="cameraUrl" placeholder="http://192.168.1.10:8080/video">
+                <button class="btn" onclick="connectMobileCamera()">Connect Stream</button>
+            </div>
+            <p style="font-size: 0.75rem; color: #94a3b8; margin-top: 10px;">Connect your mobile via IP Webcam or DroidCam URLs.</p>
+        </div>
+
+        <div class="card">
+            <h3>Detection Sensitivity</h3>
+            <div class="control-group">
+                <div class="control-label">
+                    <span>Sensitivity</span>
+                    <span id="confValue">{{ conf }}</span>
+                </div>
+                <input type="range" id="confSlider" min="0.05" max="0.95" step="0.05" value="{{ conf }}" oninput="updateConfidence(this.value)">
+            </div>
+            <p style="font-size: 0.75rem; color: #94a3b8;">Lower values catch more subtle damage but increase false positives.</p>
+        </div>
+
+        <div class="card">
+            <h3>Session Analytics</h3>
+            <div style="height: 150px;"><canvas id="statsChart"></canvas></div>
+            <p style="text-align: center; margin-top: 10px; font-size: 0.9rem;">Total Scans: <span id="totalCount" style="color: var(--uitm-gold);">0</span></p>
+        </div>
+    </div>
+
+
+
+    <div class="dashboard-grid">
+        <div class="card" style="grid-column: span 2;">
+            <h3>Live Inspection</h3>
+            <div class="video-container">
+                <img src="{{ url_for('video_feed') }}" class="video-feed" id="videoElement">
+            </div>
+            <button class="btn btn-capture" onclick="captureFrame()">Capture & Log Current View</button>
+        </div>
+
+        <div class="card">
+            <h3>Static Analysis</h3>
+            <form method="post" enctype="multipart/form-data">
+                <input type="file" name="file" accept="image/*" required style="width:100%; background:#232736; color:white; padding:8px; border-radius:4px; border:1px solid var(--border);">
+                <button type="submit" class="btn">Process Image</button>
+            </form>
+            {% if result %}
+                <div style="margin-top: 15px; border-top: 1px solid var(--border); padding-top: 10px;">
+                    <p style="font-size: 0.9rem;">Status: <span class="{{ result.status }}">{{ result.status }}</span> ({{ result.confidence }}%)</p>
+                    <img src="{{ result.path }}" style="width: 100%; border-radius: 8px; border: 1px solid var(--border);">
+                    <a href="{{ url_for('download_report', prediction=result.status, confidence=result.confidence, img_path=result.path) }}">
+                        <button class="btn" style="background: var(--success); margin-top: 10px;">Export PDF Report</button>
+                    </a>
+                </div>
+            {% endif %}
+        </div>
+    </div>
+
+    <div class="dashboard-grid">
+        <div class="card" style="grid-column: span 3;">
+            <h3>Recent Inspection History</h3>
+            <table>
+                <thead>
+                    <tr><th>Time</th><th>File Reference</th><th>Result</th><th>Confidence</th></tr>
+                </thead>
+                <tbody>
+                    {% for entry in history %}
+                    <tr>
+                        <td>{{ entry.time }}</td>
+                        <td style="color: #94a3b8;">{{ entry.filename[:40] }}...</td>
+                        <td class="{{ entry.status }}">{{ entry.status }}</td>
+                        <td>{{ entry.confidence }}%</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <footer style="text-align: center; padding: 30px; opacity: 0.5; font-size: 0.8rem; border-top: 1px solid var(--border);">
+        &copy; 2026 DefectLens Project | CSC649 Special Topics | UiTM Tapah Campus
+    </footer>
+
+    <script>
+        // --- CAMERA CONTROLS ---
+        function handleCameraChange(val) {
+            const mobileInput = document.getElementById('mobileInputArea');
+            if (val === 'mobile') {
+                mobileInput.style.display = 'block';
+            } else {
+                mobileInput.style.display = 'none';
+                changeCameraSource(val);
+            }
+        }
+
+        async function connectMobileCamera() {
+            const url = document.getElementById('cameraUrl').value;
+            if (url) {
+                changeCameraSource(url);
+            } else {
+                alert("Please enter a valid IP Camera URL.");
+            }
+        }
+
+        async function changeCameraSource(source) {
+            const response = await fetch('/change_camera', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ source: source })
+            });
+            const data = await response.json();
+            if (data.status === 'success') {
+                // Refresh to restart the stream with the new source
+                location.reload();
+            }
+        }
+
+        // --- CONFIDENCE SLIDER ---
+        async function updateConfidence(val) {
+            document.getElementById('confValue').innerText = val;
+            await fetch('/set_confidence', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ confidence: val })
+            });
+        }
+
+        // --- ANALYTICS ---
+        const rawStats = {{ stats|safe }};
+        const ctx = document.getElementById('statsChart').getContext('2d');
+        new Chart(ctx, {
+            type: 'doughnut',
+            data: {
+                labels: ['Damaged', 'Undamaged'],
+                datasets: [{ data: [rawStats.damaged, rawStats.undamaged], backgroundColor: ['#ef4444', '#10b981'], borderWidth: 0 }]
+            },
+            options: {
+                maintainAspectRatio: false,
+                plugins: { legend: { labels: { color: '#e0e6ed', font: { size: 10 } } } }
+            }
+        });
+        document.getElementById('totalCount').innerText = rawStats.damaged + rawStats.undamaged;
+
+        // --- CAPTURE ---
+        async function captureFrame() {
+            const response = await fetch('/capture_scan', { method: 'POST' });
+            if (response.ok) location.reload();
+        }
+    </script>
+</body>
+</html>
